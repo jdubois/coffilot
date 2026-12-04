@@ -1,0 +1,404 @@
+{
+  "schemaVersion": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "java-app",
+      "displayName": "Coffilot",
+      "description": "Build, test, package and run a Maven or Gradle Java/Spring Boot/Quarkus app, watch live JVM metrics, run advisor scans, and push fixes back to the agent. Degrades gracefully by capability (plain Java → Spring Boot / Quarkus → Actuator / Quarkus metrics → BootUI).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "actions": [
+        {
+          "name": "build_app",
+          "description": "Run a build with the project's build tool — Maven (default: ./mvnw -ntp -DskipTests install) or Gradle (default: ./gradlew build -x test). Waits for completion.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "args": {
+                "type": "string",
+                "description": "Override the build-tool args, space-separated (e.g. '-pl core test' or ':web:build')."
+              },
+              "mavenProfiles": {
+                "type": "string",
+                "description": "Maven build profiles to activate via -P (Maven projects only; ignored for Gradle)."
+              },
+              "warm": {
+                "type": "boolean",
+                "description": "Keep the JVM warm between runs (Maven Daemon mvnd when available, or the Gradle daemon) for faster startup."
+              },
+              "clean": {
+                "type": "boolean",
+                "description": "Run a clean before building, so the build runs `clean install` instead of `install` (Gradle `clean build`). Ignored when `args` is given."
+              }
+            }
+          }
+        },
+        {
+          "name": "run_tests",
+          "description": "Run the project's tests — Maven (./mvnw -ntp test) or Gradle (./gradlew cleanTest test) — and return a parsed JUnit report (per-suite counts plus failure details).",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "args": {
+                "type": "string",
+                "description": "Override the build-tool args, space-separated (e.g. '-pl core test' or ':web:test')."
+              },
+              "mavenProfiles": {
+                "type": "string",
+                "description": "Maven build profiles to activate via -P (Maven projects only; ignored for Gradle)."
+              },
+              "warm": {
+                "type": "boolean",
+                "description": "Keep the JVM warm between runs (Maven Daemon mvnd when available, or the Gradle daemon) for faster startup."
+              }
+            }
+          }
+        },
+        {
+          "name": "run_affected_tests",
+          "description": "Run only the tests affected by the current uncommitted changes (git working tree vs HEAD): Coffilot builds a dependency graph from the compiled .class files and runs just the test classes that transitively depend on the changed code — much faster than the full suite. Requires a prior compile (build_app/run_tests) for dependency-accurate selection; otherwise it falls back to name-based mapping (Foo → FooTest). Returns the parsed JUnit report for the tests it ran, plus the selection details.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "mavenProfiles": {
+                "type": "string",
+                "description": "Maven build profiles to activate via -P (Maven projects only; ignored for Gradle)."
+              },
+              "warm": {
+                "type": "boolean",
+                "description": "Keep the JVM warm between runs (Maven Daemon mvnd when available, or the Gradle daemon) for faster startup."
+              }
+            }
+          }
+        },
+        {
+          "name": "package_app",
+          "description": "Build the deployable artifact(s) with the project's build tool — Maven (./mvnw -ntp package) or Gradle (./gradlew assemble). Waits for completion. Shares the build lane with build/test (serialized), independent of a running app.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "args": {
+                "type": "string",
+                "description": "Override the build-tool args, space-separated (e.g. '-pl core -DskipTests package')."
+              },
+              "mavenProfiles": {
+                "type": "string",
+                "description": "Maven build profiles to activate via -P (Maven projects only; ignored for Gradle)."
+              },
+              "warm": {
+                "type": "boolean",
+                "description": "Keep the JVM warm between runs (Maven Daemon mvnd when available, or the Gradle daemon) for faster startup."
+              },
+              "clean": {
+                "type": "boolean",
+                "description": "Run a clean before packaging (`mvn clean package`; Gradle `clean assemble`). Ignored when `args` is given."
+              },
+              "install": {
+                "type": "boolean",
+                "description": "Install the artifact to the local repository (`mvn install`; Gradle `publishToMavenLocal`) instead of just packaging. Ignored when `args` is given."
+              }
+            }
+          }
+        },
+        {
+          "name": "start_app",
+          "description": "Launch the app (returns immediately; output streams to the canvas). Spring Boot modules run via spring-boot:run (Maven) / bootRun (Gradle); Quarkus modules via quarkus:dev (Maven) / quarkusDev (Gradle) with built-in live reload; otherwise the generic runner is used: the Gradle application plugin's run task, else an executable jar via java -jar, else the configured main class via java -cp. Spring Boot's 'dev' profile activates BootUI for the richest live metrics.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "module": {
+                "type": "string",
+                "description": "Module to run (Maven -pl / Gradle subproject, e.g. 'web')."
+              },
+              "profiles": {
+                "type": "string",
+                "description": "Config profile(s) to activate (default 'dev'): Spring profiles via spring-boot.run.profiles, or the Quarkus profile via quarkus.profile. Ignored for plain-Java runs."
+              },
+              "mavenProfiles": {
+                "type": "string",
+                "description": "Maven build profiles to activate via -P (Maven projects only; ignored for Gradle)."
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["spring", "quarkus", "java"],
+                "description": "Force the run strategy; defaults to auto-detect from the module."
+              }
+            }
+          }
+        },
+        {
+          "name": "stop_app",
+          "description": "Stop a running lane. Pass op=build|test|package|run|debug to stop one, op=maven to stop the build/test/package lane, or omit to stop all.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": ["build", "test", "package", "run", "debug", "maven"]
+              }
+            }
+          }
+        },
+        {
+          "name": "start_debug",
+          "description": "Launch the app under the JDWP debugger and attach (mutually exclusive with start_app/Run — stop one before starting the other). Returns immediately; output streams to the canvas and the debugger attaches in the background. Set breakpoints first (set_breakpoint) or use suspend=true to pause at startup, then drive the session with debug_continue, debug_step, debug_stack, get_variables, and debug_evaluate. Spring Boot, Quarkus and plain-Java modules are all supported.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "module": {
+                "type": "string",
+                "description": "Module to debug (Maven -pl / Gradle subproject, e.g. 'web')."
+              },
+              "profiles": {
+                "type": "string",
+                "description": "Config profile(s) to activate (default 'dev'): Spring profiles or the Quarkus profile."
+              },
+              "mavenProfiles": {
+                "type": "string",
+                "description": "Maven build profiles to activate via -P (Maven projects only; ignored for Gradle)."
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["spring", "quarkus", "java"],
+                "description": "Force the run strategy; defaults to auto-detect from the module."
+              },
+              "suspend": {
+                "type": "boolean",
+                "description": "Suspend the VM at startup until the debugger attaches (useful to debug early startup code)."
+              }
+            }
+          }
+        },
+        {
+          "name": "stop_debug",
+          "description": "Detach the debugger and stop the app JVM started for debugging. Breakpoints are kept for next time.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          }
+        },
+        {
+          "name": "set_breakpoint",
+          "description": "Add a line breakpoint at class:line (class is the binary name, e.g. 'com.example.App' or 'com.example.App$Inner'). Works before or during a debug session; it arms automatically when the class loads. Returns the breakpoint id and whether it is verified (armed).",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "class": {
+                "type": "string",
+                "description": "Fully-qualified binary class name (e.g. com.example.OrderService)."
+              },
+              "line": {
+                "type": "integer",
+                "description": "1-based source line number for the breakpoint."
+              }
+            },
+            "required": ["class", "line"]
+          }
+        },
+        {
+          "name": "remove_breakpoint",
+          "description": "Remove a breakpoint by its id (from set_breakpoint or debug_status).",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "description": "Breakpoint id to remove."
+              }
+            },
+            "required": ["id"]
+          }
+        },
+        {
+          "name": "debug_continue",
+          "description": "Resume execution from a paused breakpoint/step until the next breakpoint (or the program ends).",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          }
+        },
+        {
+          "name": "debug_step",
+          "description": "Single-step the paused thread one source line. depth=over (default) runs called methods without stepping in; into steps into the next call; out runs until the current method returns.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "depth": {
+                "type": "string",
+                "enum": ["over", "into", "out"],
+                "description": "Step granularity."
+              }
+            }
+          }
+        },
+        {
+          "name": "debug_stack",
+          "description": "Return the paused thread's call stack (top frame first: class, method, line).",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          }
+        },
+        {
+          "name": "get_variables",
+          "description": "List local variables (and `this`) visible in a paused stack frame, with values. frame=0 is the top frame (default). Requires classes compiled with debug info (javac -g) for local names.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "frame": {
+                "type": "integer",
+                "description": "Stack frame index (0 = top). Defaults to 0."
+              }
+            }
+          }
+        },
+        {
+          "name": "debug_evaluate",
+          "description": "Inspect a local variable or a dotted field path (e.g. 'order.customer.name') in a paused frame. This is a field/variable inspector, not a Java expression compiler — no method calls or arithmetic.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "expression": {
+                "type": "string",
+                "description": "A local name or dotted field path (e.g. user.address.city)."
+              },
+              "frame": {
+                "type": "integer",
+                "description": "Stack frame index (0 = top). Defaults to 0."
+              }
+            },
+            "required": ["expression"]
+          }
+        },
+        {
+          "name": "debug_status",
+          "description": "Return the debug session state: whether the debugger is attached, whether it is paused (and where), the current stack, and the breakpoint list.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          }
+        },
+        {
+          "name": "get_status",
+          "description": "Return per-lane status (build/test/package/run/debug: phase, last command, exit code, suggested fix), last test summary, live metrics tier, and a recent output tail.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          }
+        },
+        {
+          "name": "get_metrics",
+          "description": "Return live JVM metrics from the running app. Uses BootUI (/bootui/api) when present, else Spring Boot Actuator (auto-detecting /actuator or /management, via the JSON /metrics endpoint or the Prometheus scrape), else Quarkus Micrometer/health (/q/*), else process-only. appUp=false if it is not running.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          }
+        },
+        {
+          "name": "profile_app",
+          "description": "Record an async-profiler flame graph of the running app and return its top self-time hotspots. Requires async-profiler (asprof) installed and the app running (started via start_app). The interactive flame graph appears in the Run tab's Flame graph view. Waits for the run to complete.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "duration": {
+                "type": "number",
+                "description": "Sampling duration in seconds (3–120, default 30)."
+              },
+              "event": {
+                "type": "string",
+                "enum": ["cpu", "alloc", "wall", "lock"],
+                "description": "What to sample: cpu (CPU time; itimer on macOS), alloc (allocations), wall (wall-clock), lock (lock contention). Default cpu."
+              }
+            }
+          }
+        },
+        {
+          "name": "fix_issue",
+          "description": "Send a context-rich request into this chat asking to fix the current problem. Kind: compile (build failed), package (package failed), test (failing tests), test-compile (a test run failed to compile before any tests ran), run-java/run-spring/run-quarkus (startup failure), run-quarkus-build (Quarkus dev mode hit a build/augmentation failure but kept running), profile (optimize the flame-graph hotspots), mcp (advisor scan findings), register-quarkus-mcp (register the Quarkus Agent MCP server with the Copilot CLI), or quarkus-skills/quarkus-docs/quarkus-exception (use a Quarkus Agent MCP capability).",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "compile",
+                  "package",
+                  "test",
+                  "test-compile",
+                  "run-java",
+                  "run-spring",
+                  "run-quarkus",
+                  "run-quarkus-build",
+                  "profile",
+                  "mcp",
+                  "register-quarkus-mcp",
+                  "quarkus-skills",
+                  "quarkus-docs",
+                  "quarkus-exception"
+                ],
+                "description": "Which failure to fix."
+              },
+              "tool": {
+                "type": "string",
+                "description": "For kind=mcp: the scan tool name."
+              },
+              "result": {
+                "description": "For kind=mcp: the scan result payload to include."
+              },
+              "runner": {
+                "type": "string",
+                "enum": ["jbang", "java"],
+                "description": "For kind=register-quarkus-mcp: the launcher to emit (jbang preferred, java fallback)."
+              }
+            },
+            "required": ["kind"]
+          }
+        },
+        {
+          "name": "run_scan",
+          "description": "Run a BootUI advisor scan against the running app over its REST API (requires a running BootUI app; no MCP server needed). Accepts a panel id (e.g. architecture, security, spring, rest-api, pentesting) or the legacy tool name ending in _scan (e.g. architecture_scan).",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "tool": {
+                "type": "string",
+                "description": "Scan id (e.g. architecture) or legacy name (…_scan)."
+              }
+            },
+            "required": ["tool"]
+          }
+        },
+        {
+          "name": "check_dependencies",
+          "description": "Scan the project for outdated libraries (Maven or Gradle). Shells out to the build tool to resolve the latest available versions and returns the findings (current → latest, direct vs transitive, version-jump size). Findings can be handed to fix_issue with kind 'fix-dependency'.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          }
+        },
+        {
+          "name": "set_log_level",
+          "description": "Change a logger's level at runtime on the running app (no restart) via Spring Boot Actuator /loggers or the Quarkus logging-manager extension. Requires the app up with one of those logger endpoints exposed. e.g. logger=com.example.service level=DEBUG. Omit level to reset the logger to its inherited default.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "logger": {
+                "type": "string",
+                "description": "Logger name, e.g. com.example.service or ROOT."
+              },
+              "level": {
+                "type": "string",
+                "enum": ["OFF", "ERROR", "WARN", "INFO", "DEBUG", "TRACE"],
+                "description": "Level to set; omit to reset the logger to its default."
+              }
+            },
+            "required": ["logger"]
+          }
+        }
+      ]
+    }
+  ]
+}

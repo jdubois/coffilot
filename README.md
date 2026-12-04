@@ -211,11 +211,11 @@ Copy the extension files into the target location, keeping the folder name
 ```bash
 # Project scope (committed to the repo you want to drive):
 mkdir -p .github/extensions/coffilot
-cp -R extension.mjs copilot-extension.json public .github/extensions/coffilot/
+cp -R extension.mjs extension.json copilot-extension.json public .github/extensions/coffilot/
 
 # Or user scope (available in every session):
 mkdir -p ~/.copilot/extensions/coffilot
-cp -R extension.mjs copilot-extension.json public ~/.copilot/extensions/coffilot/
+cp -R extension.mjs extension.json copilot-extension.json public ~/.copilot/extensions/coffilot/
 ```
 
 Reload extensions (or restart the session); Coffilot is then discovered

@@ -988,3 +988,19 @@ test("mergeDependencyUpdates joins a Gradle tree + ben-manes report", () => {
   assert.equal(byKey["org.springframework:spring-core"].direct, false);
   assert.equal(byKey["org.springframework:spring-core"].via, "org.springframework:spring-web");
 });
+
+test("extension.json manifests stay in sync between root and .github/extensions/coffilot", async () => {
+  const { readFileSync } = await import("node:fs");
+  const rootManifest = readFileSync(new URL("../extension.json", import.meta.url), "utf8");
+  const wrapperManifest = readFileSync(
+    new URL("../.github/extensions/coffilot/extension.json", import.meta.url),
+    "utf8",
+  );
+  assert.equal(wrapperManifest, rootManifest);
+  const parsed = JSON.parse(rootManifest);
+  assert.equal(parsed.schemaVersion, 1);
+  assert.equal(parsed.initialization, "module");
+  assert.equal(parsed.canvases.length, 1);
+  assert.equal(parsed.canvases[0].id, "java-app");
+  assert.ok(parsed.canvases[0].actions.length > 0);
+});
